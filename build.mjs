@@ -27,7 +27,7 @@ if (home) {
     mainEntity:{'@type':'Person',name:'Susmita Saha',url:home,
       description:description.replaceAll('&amp;','&'),
       ...(social?{sameAs:[social]}:{}),
-      affiliation:{'@type':'CollegeOrUniversity',name:'Barasat Medical College'}}
+      affiliation:{'@type':'CollegeOrUniversity',name:'Barasat Govt. Medical College'}}
   };
   tags.push('<link rel="canonical" href="'+home+'">',
     '<meta property="og:url" content="'+home+'">',
