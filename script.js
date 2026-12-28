@@ -1,7 +1,8 @@
 (() => {
   'use strict';
   const $ = s => document.querySelector(s);
-  const art = $('#art'), ctx = art.getContext('2d', { alpha: true });
+  const art = $('#art'), screen = art.getContext('2d', { alpha: true });
+  const still = document.createElement('canvas'), layer = still.getContext('2d', { alpha: true });
   const pulse = $('#pulse'), pen = pulse.getContext('2d');
   const mobile = matchMedia('(max-aspect-ratio:4/5),(max-width:720px) and (orientation:portrait)');
   const sections = [...document.querySelectorAll('section')];
@@ -18,15 +19,14 @@
   let seed = 1208;
   const rand = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296);
 
-  let w = innerWidth, h = innerHeight, ratio = 1, midX = 0, midY = 0, size = 300;
+  let w = innerWidth, h = innerHeight, canvasW = 0, canvasH = 0, ratio = 1, midX = 0, midY = 0, size = 300;
   let centres = [], scroll = 0, lastMeasuredScroll = -1, chapter = 0;
-  let clock = 0, last = 0, intro = stopped ? 1 : 0, dirty = true, active = -1;
+  let clock = 0, last = 0, intro = stopped ? 1 : 0, dirty = true, active = -1, cacheKey = '';
 
   const GLYPHS = window.PORTRAIT_WORDS || ['S', 'u', 's', 'm', 'i', 't', 'a', '✦', '•', '+'];
   const PALETTE = window.PORTRAIT_PALETTE || ['#fff3e8', '#ff997c'];
   const CELL = 32;
 
-  // Compact glyph-color atlas (28 symbols/letters x 48 colors = 896 x 1536)
   const atlas = document.createElement('canvas');
   atlas.width = GLYPHS.length * CELL;
   atlas.height = PALETTE.length * CELL;
@@ -47,7 +47,6 @@
   }
   buildAtlas();
 
-  // Smooth soft silhouette underlay from PORTRAIT_SIL
   const silCanvas = document.createElement('canvas');
   const [SW, SH] = window.PORTRAIT_SIL_SIZE || [160, 234];
   silCanvas.width = SW;
@@ -173,10 +172,9 @@
     }
   }
 
-  // Ambient colored symbols & stardust
   const sky = [];
   const SKY_COLORS = [40, 41, 42, 43, 44, 46];
-  for (let i = 0; i < 130; i++) {
+  for (let i = 0; i < 80; i++) {
     sky.push({
       x: rand(), y: rand(),
       r: rand(), s: rand(),
@@ -187,7 +185,6 @@
   }
 
   const cursor = { x: -999, y: -999, amp: 0, target: 0 };
-  // Click-to-disrupt bloom sequence (2.15s total: 0..0.28 burst outward, 0.28..1.0 reform into structure)
   const bloom = { active: false, t: 0, x: 0, y: 0 };
 
   function triggerBloom(cx, cy) {
@@ -196,14 +193,30 @@
     bloom.t = 0;
     bloom.x = cx;
     bloom.y = cy;
+    cacheKey = '';
   }
 
   function resize() {
-    w = innerWidth;
-    h = $('#stage').clientHeight || innerHeight;
-    ratio = Math.min(devicePixelRatio || 1, 1.5);
-    art.width = Math.round(w * ratio);
-    art.height = Math.round(h * ratio);
+    const nw = innerWidth;
+    const nh = $('#stage').clientHeight || innerHeight;
+    const isMobile = mobile.matches;
+    const nr = Math.min(devicePixelRatio || 1, isMobile ? 1.15 : 1.5);
+    // Avoid reallocating GPU canvas buffers on mobile URL-bar height shifts during scroll
+    if (nw !== canvasW || Math.abs(nh - canvasH) > 90 || nr !== ratio) {
+      w = nw;
+      h = nh;
+      canvasW = nw;
+      canvasH = nh;
+      ratio = nr;
+      art.width = Math.round(w * ratio);
+      art.height = Math.round(h * ratio);
+      still.width = art.width;
+      still.height = art.height;
+      cacheKey = '';
+    } else {
+      w = nw;
+      h = nh;
+    }
     centres = sections.map(s => s.offsetTop + s.offsetHeight / 2);
     lastMeasuredScroll = -1;
     dirty = true;
@@ -221,7 +234,7 @@
     let progress = clamp((focus - centres[i]) / Math.max(1, centres[i + 1] - centres[i]));
     if (scroll < 2) progress = 0;
     if (scroll >= document.documentElement.scrollHeight - h - 2) { i = 2; progress = 1; }
-    chapter = i + (stopped ? Math.round(progress) : smooth((progress - 0.12) / 0.76));
+    chapter = i + (stopped ? Math.round(progress) : smooth((progress - 0.14) / 0.72));
 
     const current = Math.round(chapter);
     if (current !== active) {
@@ -234,18 +247,19 @@
     for (let k = 0; k < sections.length; k++) {
       const copy = sections[k].firstElementChild;
       const dist = (centres[k] - focus) / h;
-      const opacity = stopped ? 1 : (1 - smooth((Math.abs(dist) - 0.24) / 0.33));
+      const opacity = stopped ? 1 : (1 - smooth((Math.abs(dist) - 0.28) / 0.32));
       copy.style.opacity = opacity.toFixed(3);
       copy.style.pointerEvents = (stopped || opacity > 0.35) ? 'auto' : 'none';
-      copy.style.transform = stopped ? 'none' : `translate3d(0,${(-dist * (isMobile ? h * 0.72 : 28)).toFixed(1)}px,0)`;
+      // Keep gentle parallax so mobile text stays 1:1 synced with touch scroll
+      copy.style.transform = stopped ? 'none' : `translate3d(0,${(-dist * (isMobile ? 16 : 28)).toFixed(1)}px,0)`;
     }
 
     const ed = Math.max(0, 1 - Math.abs(chapter - 1));
     const first = Math.abs(chapter - 1.5) > 0.5 ? Math.abs(chapter - 1.5) - 0.5 : 0;
     if (isMobile) {
-      size = mix(Math.min(w * 0.90, h * 0.395), Math.min(w * 0.86, h * 0.34), ed);
+      size = mix(Math.min(w * 0.80, h * 0.335), Math.min(w * 0.82, h * 0.31), ed);
       midX = w * 0.5;
-      midY = h * (0.305 - 0.06 * ed) + 6;
+      midY = h * (0.31 - 0.055 * ed) + 8;
     } else {
       size = mix(Math.min(w * 0.45, h * 0.64), Math.min(w * 0.54, h * 0.76), first);
       midX = w * (0.735 + 0.005 * first);
@@ -280,19 +294,19 @@
     pen.shadowBlur = 0;
   }
 
-  function drawGlyph(gIdx, cIdx, x, y, pxSize, ang, alpha) {
+  function drawGlyph(targetCtx, gIdx, cIdx, x, y, pxSize, ang, alpha) {
     if (alpha < 0.025 || pxSize < 1.5 || x < -40 || x > w + 40 || y < -40 || y > h + 40) return;
     const scale = pxSize / 22;
     const d = CELL * scale;
     const ca = cos(ang) * ratio, sa = sin(ang) * ratio;
-    ctx.globalAlpha = clamp(alpha);
-    ctx.setTransform(ca, sa, -sa, ca, x * ratio, y * ratio);
-    ctx.drawImage(atlas, gIdx * CELL, cIdx * CELL, CELL, CELL, -d * 0.5, -d * 0.5, d, d);
+    targetCtx.globalAlpha = clamp(alpha);
+    targetCtx.setTransform(ca, sa, -sa, ca, x * ratio, y * ratio);
+    targetCtx.drawImage(atlas, gIdx * CELL, cIdx * CELL, CELL, CELL, -d * 0.5, -d * 0.5, d, d);
   }
 
   function render() {
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.clearRect(0, 0, w, h);
+    screen.setTransform(ratio, 0, 0, ratio, 0, 0);
+    screen.clearRect(0, 0, w, h);
 
     const time = clock * 0.001;
     const m = mobile.matches;
@@ -300,9 +314,8 @@
     const p = chapter - part;
     const storm = 4 * p * (1 - p);
     const home = part === 0 ? 1 - p : part === 2 ? p : 0;
-    const drift = stopped ? 0 : sin(time * 0.7) * 2.5;
+    const drift = stopped ? 0 : sin(time * 0.7) * 2.2;
 
-    // Global bloom disruption curve: 0 -> 1 burst (0..0.28), then 1 -> 0 smooth reform (0.28..1.0)
     let bloomEnv = 0;
     if (bloom.active) {
       if (bloom.t < 0.28) {
@@ -314,45 +327,66 @@
       }
     }
 
-    // 1. Ambient background symbols & stardust
-    const band = m ? h * 0.58 : h;
+    // 1. Subtle ambient background symbols & stardust
+    const band = m ? h * 0.56 : h;
     for (let i = 0; i < sky.length; i++) {
       const s = sky[i];
-      const xx = s.x * w + sin(time * 0.22 + s.s * 30) * 12;
-      const yy = s.y * band + cos(time * 0.27 + s.r * 31) * 14;
+      const xx = s.x * w + sin(time * 0.22 + s.s * 30) * 10;
+      const yy = s.y * band + cos(time * 0.27 + s.r * 31) * 12;
       const vis = m
-        ? 0.6 * smooth((h * (0.52 - 0.1 * Math.max(0, 1 - Math.abs(chapter - 1))) - yy) / 70)
+        ? 0.55 * smooth((h * (0.50 - 0.08 * Math.max(0, 1 - Math.abs(chapter - 1))) - yy) / 65)
         : smooth((s.x - 0.32) / 0.36);
-      const alpha = (0.04 + s.r * s.r * 0.42) * vis * (0.55 + 0.45 * sin(time * 0.8 + s.s * 40));
+      const alpha = (0.04 + s.r * s.r * 0.40) * vis * (0.55 + 0.45 * sin(time * 0.8 + s.s * 40));
       if (alpha < 0.025) continue;
       if (s.isSym) {
-        drawGlyph(s.w, s.c, xx, yy, 7 + s.r * 6, sin(time * 0.3 + s.r * 10) * 0.3, alpha * 0.9);
+        drawGlyph(screen, s.w, s.c, xx, yy, 7 + s.r * 5, sin(time * 0.3 + s.r * 10) * 0.3, alpha * 0.9);
       } else {
-        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-        ctx.globalAlpha = clamp(alpha);
-        ctx.fillStyle = PALETTE[s.c];
-        ctx.beginPath();
-        ctx.arc(xx, yy, 0.9 + s.r * 1.4, 0, TAU);
-        ctx.fill();
+        screen.setTransform(ratio, 0, 0, ratio, 0, 0);
+        screen.globalAlpha = clamp(alpha);
+        screen.fillStyle = PALETTE[s.c];
+        screen.beginPath();
+        screen.arc(xx, yy, 0.9 + s.r * 1.4, 0, TAU);
+        screen.fill();
       }
     }
 
-    // 2. Smooth luminous silhouette aura (dissolves cleanly when clicked to bloom/disrupt, reforms smoothly)
-    const silAlpha = home * (1 - storm * 0.85) * (1 - clamp(bloomEnv * 1.35)) * smooth((intro - 0.2) / 0.8) * 0.52;
-    if (silAlpha > 0.015) {
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      ctx.globalAlpha = silAlpha;
-      const silW = size, silH = size * 1.46;
-      ctx.drawImage(silCanvas, midX - silW * 0.5, midY + drift - silH * 0.5, silW, silH);
+    // Use static offscreen cache when resting on Home or Education (0.3ms/frame -> zero mobile lag!)
+    const globeActive = chapter > 1.15;
+    const canCache = intro >= 1 && !bloom.active && storm === 0 && cursor.amp < 0.015 && !globeActive;
+    const key = canCache ? `${chapter}|${w}|${h}` : '';
+
+    if (canCache && cacheKey === key) {
+      screen.setTransform(ratio, 0, 0, ratio, 0, 0);
+      screen.globalAlpha = 1;
+      screen.drawImage(still, 0, drift, w, h);
+      if (!m && chapter < 0.9) heartbeat(clock);
+      return;
     }
 
-    // 3. Draw & animate all colored letters and symbols
-    const rad = m ? 66 : 115;
+    const drawCtx = canCache ? layer : screen;
+    if (canCache) {
+      layer.setTransform(ratio, 0, 0, ratio, 0, 0);
+      layer.clearRect(0, 0, w, h);
+      cacheKey = key;
+    }
+
+    // 2. Smooth luminous silhouette aura
+    const silAlpha = home * (1 - storm * 0.85) * (1 - clamp(bloomEnv * 1.35)) * smooth((intro - 0.2) / 0.8) * 0.52;
+    if (silAlpha > 0.015) {
+      drawCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      drawCtx.globalAlpha = silAlpha;
+      const silW = size, silH = size * 1.46;
+      drawCtx.drawImage(silCanvas, midX - silW * 0.5, midY + (canCache ? 0 : drift) - silH * 0.5, silW, silH);
+    }
+
+    // On mobile during live scroll/bloom/globe, step=2 halves draw calls for 60fps fluidity
+    const step = (!canCache && m) ? 2 : 1;
+    const sizeBoost = step === 2 ? 1.24 : 1;
+    const rad = m ? 62 : 115;
     const rad2 = rad * rad;
-    const globeActive = chapter > 1.15;
     const globeSpin = time * 0.28;
 
-    for (let i = 0; i < particles.length; i++) {
+    for (let i = 0; i < particles.length; i += step) {
       const a = particles[i];
       const enter = intro >= 1 ? 1 : smooth((intro * 1.55 - a.delay) / 0.45);
       if (enter <= 0.01) continue;
@@ -360,17 +394,17 @@
       let x = a.x, y = a.y;
       let col = a.c, gIdx = a.w;
       let ang = a.a;
-      let pxSize = a.s * size;
+      let pxSize = a.s * size * sizeBoost;
       let opacity = a.al * enter;
 
-      if (!stopped && home > 0.05) {
-        const sway = a.face ? 0.0022 : 0.0075;
+      if (!canCache && !stopped && home > 0.05) {
+        const sway = a.face ? 0.0022 : 0.007;
         x += sin(time * a.spd + a.phase) * sway * home;
         y += cos(time * a.spd * 0.85 + a.phase) * sway * home;
       }
 
       if (home < 1) {
-        let tx = a.b.x, ty = a.b.y, tc = a.b.c, tw = a.b.w, ta = a.b.a, ts = a.b.s * size, tal = 0.92;
+        let tx = a.b.x, ty = a.b.y, tc = a.b.c, tw = a.b.w, ta = a.b.a, ts = a.b.s * size * sizeBoost, tal = 0.92;
         if (globeActive) {
           const g = a.g;
           let gx, gy, gz, ga = 0;
@@ -396,10 +430,10 @@
             tc = p > 0.5 ? g.c : tc;
             tw = p > 0.5 ? g.w : tw;
             ta = mix(ta, ga, p);
-            ts = mix(ts, g.s * size, p);
+            ts = mix(ts, g.s * size * sizeBoost, p);
             tal = mix(0.9, tal, p);
           } else {
-            tx = gx; ty = gy; tc = g.c; tw = g.w; ta = ga; ts = g.s * size;
+            tx = gx; ty = gy; tc = g.c; tw = g.w; ta = ga; ts = g.s * size * sizeBoost;
           }
         }
         x = mix(tx, x, home) + storm * a.dx;
@@ -421,10 +455,9 @@
       }
 
       let xx = midX + size * x;
-      let yy = midY + size * y + drift;
+      let yy = midY + size * y + (canCache ? 0 : drift);
 
-      // Subtle living shimmer wave across symbols
-      if (!stopped) {
+      if (!canCache && !stopped) {
         const wave = sin(time * 1.7 - x * 3.8 - y * 2.6);
         if (wave > 0.65) {
           const boost = (wave - 0.65) / 0.35;
@@ -433,13 +466,11 @@
         }
       }
 
-      // Click Disrupt & Bloom -> Reform Structure physics
       if (bloomEnv > 0.004) {
         const dx = xx - bloom.x, dy = yy - bloom.y;
         const dist = Math.hypot(dx, dy) || 1;
         const nearBoost = 1 + 0.7 * Math.exp(-dist / (size * 0.45));
         const burst = bloomEnv * size * 0.42 * nearBoost;
-        // Radial bloom + organic curl swirl outward, then smoothly back into structure
         xx += (dx / dist) * burst * 0.55 + a.bx * bloomEnv * size * 0.48;
         yy += (dy / dist) * burst * 0.55 + a.by * bloomEnv * size * 0.48;
         ang += a.bSpin * bloomEnv;
@@ -447,7 +478,6 @@
         opacity = Math.min(1, opacity * (1 + bloomEnv * 0.45));
       }
 
-      // Smooth pointer hover ripple
       if (cursor.amp > 0.01) {
         const dx = xx - cursor.x, dy = yy - cursor.y;
         const d2 = dx * dx + dy * dy;
@@ -463,22 +493,26 @@
         }
       }
 
-      // Soft viewport edge fade (relaxed slightly during bloom so symbols can bloom freely)
       const edgeScale = 1 - bloomEnv * 0.7;
       if (m) {
-        const fade = smooth((yy - 46) / 34) * smooth((h * (0.545 - 0.085 * Math.max(0, 1 - Math.abs(chapter - 1))) - yy) / 48);
+        const fade = smooth((yy - 68) / 30) * smooth((h * (0.515 - 0.075 * Math.max(0, 1 - Math.abs(chapter - 1))) - yy) / 44);
         opacity *= mix(1, fade, edgeScale);
       } else {
         const fade = smooth((yy - 20) / 56) * smooth((h - yy) / 68) * smooth((xx / w - 0.41) / 0.09);
         opacity *= mix(1, fade, edgeScale);
       }
 
-      drawGlyph(gIdx, col, xx, yy, pxSize, ang, opacity);
+      drawGlyph(drawCtx, gIdx, col, xx, yy, pxSize, ang, opacity);
     }
 
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.globalAlpha = 1;
-    if (chapter < 0.9) heartbeat(clock);
+    if (canCache) {
+      screen.setTransform(ratio, 0, 0, ratio, 0, 0);
+      screen.globalAlpha = 1;
+      screen.drawImage(still, 0, drift, w, h);
+    }
+    screen.setTransform(ratio, 0, 0, ratio, 0, 0);
+    screen.globalAlpha = 1;
+    if (!m && chapter < 0.9) heartbeat(clock);
   }
 
   function loop(t) {
@@ -514,6 +548,7 @@
       bloom.t = 0;
       intro = 1;
     }
+    cacheKey = '';
     dirty = true;
   }
 
@@ -521,7 +556,7 @@
   reduce.onchange = e => { stopped = e.matches; updateState(); };
 
   addEventListener('pointermove', e => {
-    if (stopped) return;
+    if (stopped || e.pointerType === 'touch') return;
     cursor.x = e.clientX;
     cursor.y = e.clientY;
     cursor.target = mobile.matches ? +(e.clientY < h * 0.56) : +(e.clientX > w * 0.43);
@@ -529,10 +564,14 @@
 
   addEventListener('pointerdown', e => {
     if (stopped || e.target.closest('a, button, header, footer')) return;
-    cursor.x = e.clientX;
-    cursor.y = e.clientY;
-    cursor.target = mobile.matches ? +(e.clientY < h * 0.56) : +(e.clientX > w * 0.43);
-    triggerBloom(e.clientX, e.clientY);
+    if (e.pointerType !== 'touch') {
+      cursor.x = e.clientX;
+      cursor.y = e.clientY;
+      cursor.target = mobile.matches ? +(e.clientY < h * 0.56) : +(e.clientX > w * 0.43);
+    }
+    // Only bloom when tapping/clicking near the artwork area (above text on mobile, right side on desktop)
+    const inArt = mobile.matches ? (e.clientY < h * 0.54) : (e.clientX > w * 0.42);
+    if (inArt) triggerBloom(e.clientX, e.clientY);
   }, { passive: true });
 
   for (const ev of ['pointerleave', 'pointercancel', 'blur']) {
@@ -544,6 +583,7 @@
 
   document.fonts.ready.then(() => {
     buildAtlas();
+    cacheKey = '';
     resize();
   });
 

@@ -67,14 +67,14 @@ footer{bottom:0;padding-bottom:max(4.3svh,22px);padding-top:25px;background:line
  :root{--edge:6vw;--indent:7vw}
  header{height:76px}nav{gap:4.4vw}nav a{font-size:.9rem}.logo{font-size:2.3rem}.ig{display:none}nav{position:static;transform:none}
  .sky{background:radial-gradient(ellipse 70% 41% at 52% 29%,#3e2320ad,transparent 100%),#100e0f}
- section{align-items:flex-start;padding:52.5svh var(--indent) 98px;min-height:100svh}
- .copy{width:100%;text-align:center;margin:auto 0}
+ section{align-items:flex-start;padding:52svh var(--indent) 96px;min-height:100svh}
+ .copy{width:100%;text-align:center;margin:0}
  h1{font-size:min(16.2vw,10.7svh);line-height:.88}
  h1 br{display:none}h1 em{margin-left:.18em}#pulse{display:none}
  .roles{margin-top:1.4rem;font-size:clamp(1.12rem,4.8vw,1.5rem)}
  .detail{font-size:clamp(.89rem,3.5vw,1rem);margin:0 auto;max-width:100%}
  h2{font-size:min(13vw,8svh)}h2 em{display:inline}
- #education{padding-top:41svh}dl{margin:18px auto 0;text-align:left}dl div{padding:8px 0}dd{font-size:1.07rem}small{font-size:.875rem}dt{font-size:.78rem}
+ #education{padding-top:43svh}#tutoring{padding-top:47svh}#connect{padding-top:52svh}dl{margin:18px auto 0;text-align:left}dl div{padding:8px 0}dd{font-size:1.07rem}small{font-size:.875rem}dt{font-size:.78rem}
  .prose{margin:1.1rem auto 1.3rem;font-size:1rem}
  .classes{margin:auto}
  footer{padding-bottom:max(16px,env(safe-area-inset-bottom));background:linear-gradient(transparent,#100e0f 65%)}
