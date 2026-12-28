@@ -17,7 +17,7 @@
 <body>
 <a class="skip" href="#home">Skip to content</a>
 <div class="sky" aria-hidden="true"></div>
-<div id="stage"><canvas id="art" role="img" aria-label="Susmita’s portrait, an open book and an orbiting globe drawn in thousands of characters"></canvas></div>
+<div id="stage"><canvas id="art" role="img" aria-label="Susmita’s portrait, an open book and an orbiting globe drawn in animated colored words"></canvas></div>
 <header>
  <a href="#home" aria-label="Susmita Saha, home" class="logo">SS<span>.</span></a>
  <nav aria-label="Portfolio">
@@ -64,7 +64,15 @@
 </main>
 <footer>
  <a id="next" href="#education"><span class="mouse"></span><span id="hint">Scroll to explore</span></a>
- <button id="pause" type="button" aria-label="Pause animation" title="Pause animation"><span></span></button>
+ <div class="controls" role="group" aria-label="Artwork controls">
+  <div class="modes" role="radiogroup" aria-label="Cursor interaction mode">
+   <button type="button" data-mode="ripple" aria-checked="true" role="radio">Ripple</button>
+   <button type="button" data-mode="attract" aria-checked="false" role="radio">Attract</button>
+   <button type="button" data-mode="swirl" aria-checked="false" role="radio">Swirl</button>
+  </div>
+  <button id="bloom" type="button" title="Scatter and reform portrait">Bloom</button>
+  <button id="pause" type="button" aria-label="Pause animation" title="Pause animation"><span></span></button>
+ </div>
 </footer>
 </body>
 </html>
