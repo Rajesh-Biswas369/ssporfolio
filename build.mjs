@@ -46,7 +46,7 @@ const robots = production ? 'index,follow' : 'noindex,nofollow';
 const result = html.replace('<!-- build:head -->',()=>tags.join('\n')).replace('content="noindex,nofollow"','content="'+robots+'"');
 if(!result.includes('<meta name="robots" content="'+robots+'">')) throw Error('Missing robots meta tag.');
 mkdirSync('dist',{recursive:true});
-for (const file of ['fonts','favicon.png','style.css','portrait-data.js','script.js','share.png']) cpSync(file,'dist/'+file,{recursive:true});
+for (const file of ['fonts','favicon.png','style.css','lenis.min.js','portrait-data.js','script.js','share.png']) cpSync(file,'dist/'+file,{recursive:true});
 writeFileSync('dist/index.html',result);
 writeFileSync('dist/robots.txt','User-agent: *\nAllow: /\n'+(production?'Sitemap: '+home+'sitemap.xml\n':''));
 writeFileSync('dist/sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+(production?'<url><loc>'+home+'</loc></url>':'')+'</urlset>\n');

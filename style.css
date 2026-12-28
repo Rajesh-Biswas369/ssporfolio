@@ -2,7 +2,11 @@
 @font-face{font-family:Display;src:url(fonts/CormorantGaramond_400Regular_Italic.ttf);font-style:italic;font-display:swap}
 @font-face{font-family:Body;src:url(fonts/DMSans_400Regular.ttf);font-display:swap}
 @font-face{font-family:Type;src:url(fonts/DMMono_400Regular.ttf);font-display:swap}
-:root{--cream:#fff3e8;--peach:#ff997c;--muted:#c4b7b3;--edge:clamp(30px,6.3vw,155px);--indent:clamp(46px,9.2vw,260px);--bg:#100e0f;color-scheme:dark;scroll-behavior:smooth}
+:root{--cream:#fff3e8;--peach:#ff997c;--muted:#c4b7b3;--edge:clamp(30px,6.3vw,155px);--indent:clamp(46px,9.2vw,260px);--bg:#100e0f;color-scheme:dark}
+html.lenis,html.lenis body{height:auto}
+.lenis:not(.lenis-autoToggle).lenis-stopped{overflow:clip}
+.lenis [data-lenis-prevent]{overscroll-behavior:contain}
+.lenis.lenis-smooth iframe{pointer-events:none}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--cream);font:400 1rem/1.55 Body,Arial,sans-serif}
 a{color:inherit;text-decoration:none}button{font:inherit;color:inherit;background:none;cursor:pointer}

@@ -20,8 +20,44 @@
   const rand = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296);
 
   let w = innerWidth, h = innerHeight, canvasW = 0, canvasH = 0, ratio = 1, midX = 0, midY = 0, size = 300;
-  let centres = [], scroll = 0, lastMeasuredScroll = -1, chapter = 0;
+  let centres = [], scroll = 0, scrollVel = 0, lastMeasuredScroll = -1, chapter = 0;
   let clock = 0, last = 0, intro = stopped ? 1 : 0, dirty = true, active = -1, cacheKey = '';
+
+  // Initialize Lenis smooth scroll synchronized with our canvas rAF loop
+  let lenis = null;
+  function initLenis() {
+    if (lenis || reduce.matches || typeof window.Lenis !== 'function') return;
+    lenis = new window.Lenis({
+      duration: 1.15,
+      easing: t => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      smoothWheel: true,
+      wheelMultiplier: 0.95,
+      touchMultiplier: 1.15,
+      syncTouch: false
+    });
+    lenis.on('scroll', ({ scroll: s, velocity: v }) => {
+      scroll = s;
+      scrollVel = v || 0;
+      dirty = true;
+    });
+  }
+  initLenis();
+
+  // Route anchor links (#home, #education, #tutoring, #connect) through Lenis for synced transitions
+  document.querySelectorAll('a[href^="#"]').forEach(link => {
+    link.addEventListener('click', e => {
+      const id = link.getAttribute('href');
+      if (!id || id === '#') return;
+      const target = document.querySelector(id);
+      if (!target) return;
+      e.preventDefault();
+      if (lenis && !reduce.matches) {
+        lenis.scrollTo(id === '#home' ? 0 : target, { duration: 1.25 });
+      } else {
+        target.scrollIntoView({ behavior: reduce.matches ? 'auto' : 'smooth' });
+      }
+    });
+  });
 
   const GLYPHS = window.PORTRAIT_WORDS || ['S', 'u', 's', 'm', 'i', 't', 'a', '✦', '•', '+'];
   const PALETTE = window.PORTRAIT_PALETTE || ['#fff3e8', '#ff997c'];
@@ -220,11 +256,13 @@
     centres = sections.map(s => s.offsetTop + s.offsetHeight / 2);
     lastMeasuredScroll = -1;
     dirty = true;
+    if (lenis) lenis.resize();
   }
 
   function measure() {
-    scroll = scrollY;
-    if (scroll === lastMeasuredScroll && !dirty) return;
+    const curScroll = lenis ? lenis.scroll : scrollY;
+    scroll = curScroll;
+    if (Math.abs(scroll - lastMeasuredScroll) < 0.05 && !dirty) return;
     lastMeasuredScroll = scroll;
 
     const isMobile = mobile.matches;
@@ -352,7 +390,8 @@
 
     // Use static offscreen cache when resting on Home or Education (0.3ms/frame -> zero mobile lag!)
     const globeActive = chapter > 1.15;
-    const canCache = intro >= 1 && !bloom.active && storm === 0 && cursor.amp < 0.015 && !globeActive;
+    const isScrolling = Math.abs(scrollVel) > 0.08;
+    const canCache = intro >= 1 && !bloom.active && storm === 0 && !isScrolling && cursor.amp < 0.015 && !globeActive;
     const key = canCache ? `${chapter}|${w}|${h}` : '';
 
     if (canCache && cacheKey === key) {
@@ -457,6 +496,13 @@
       let xx = midX + size * x;
       let yy = midY + size * y + (canCache ? 0 : drift);
 
+      // Subtle kinetic inertia from Lenis scroll velocity
+      if (!canCache && !stopped && isScrolling) {
+        const vKick = Math.max(-28, Math.min(28, scrollVel * 0.45));
+        yy -= vKick * (0.25 + (a.phase / TAU) * 0.75);
+        ang += vKick * 0.004 * (a.phase > Math.PI ? 1 : -1);
+      }
+
       if (!canCache && !stopped) {
         const wave = sin(time * 1.7 - x * 3.8 - y * 2.6);
         if (wave > 0.65) {
@@ -519,8 +565,11 @@
     const elapsed = last ? Math.min(t - last, 50) : 16;
     last = t;
     if (!document.hidden) {
+      if (lenis) lenis.raf(t);
       if (!stopped) {
         clock += elapsed;
+        scrollVel *= Math.pow(0.88, elapsed / 16.6);
+        if (Math.abs(scrollVel) < 0.02) scrollVel = 0;
         if (intro < 1) intro = Math.min(1, intro + elapsed / 1350);
         if (bloom.active) {
           bloom.t += elapsed / 2150;
@@ -553,7 +602,12 @@
   }
 
   pauseBtn.onclick = () => { stopped = !stopped; updateState(); };
-  reduce.onchange = e => { stopped = e.matches; updateState(); };
+  reduce.onchange = e => {
+    stopped = e.matches;
+    if (e.matches && lenis) { lenis.destroy(); lenis = null; }
+    else if (!e.matches) initLenis();
+    updateState();
+  };
 
   addEventListener('pointermove', e => {
     if (stopped || e.pointerType === 'touch') return;
