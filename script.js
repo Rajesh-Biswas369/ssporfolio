@@ -6,8 +6,7 @@
   const mobile = matchMedia('(max-aspect-ratio:4/5),(max-width:720px) and (orientation:portrait)');
   const sections = [...document.querySelectorAll('section')];
   const nav = [...document.querySelectorAll('nav a')];
-  const modeBtns = [...document.querySelectorAll('.modes button')];
-  const pauseBtn = $('#pause'), bloomBtn = $('#bloom');
+  const pauseBtn = $('#pause');
   const reduce = matchMedia('(prefers-reduced-motion:reduce)');
 
   const TAU = 2 * Math.PI, sin = Math.sin, cos = Math.cos;
@@ -16,7 +15,6 @@
   const smooth = x => (x = clamp(x), x * x * (3 - 2 * x));
 
   let stopped = reduce.matches;
-  let mode = 'ripple';
   let seed = 1208;
   const rand = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296);
 
@@ -24,14 +22,14 @@
   let centres = [], scroll = 0, lastMeasuredScroll = -1, chapter = 0;
   let clock = 0, last = 0, intro = stopped ? 1 : 0, dirty = true, active = -1;
 
-  const WORDS = window.PORTRAIT_WORDS || ['Susmita', 'MBBS', 'Care', 'Heal'];
+  const GLYPHS = window.PORTRAIT_WORDS || ['S', 'u', 's', 'm', 'i', 't', 'a', '✦', '•', '+'];
   const PALETTE = window.PORTRAIT_PALETTE || ['#fff3e8', '#ff997c'];
-  const CELL_W = 116, CELL_H = 30;
+  const CELL = 32;
 
-  // Pre-rendered word-color atlas (28 words x 48 colors = 3248 x 1440)
+  // Compact glyph-color atlas (28 symbols/letters x 48 colors = 896 x 1536)
   const atlas = document.createElement('canvas');
-  atlas.width = WORDS.length * CELL_W;
-  atlas.height = PALETTE.length * CELL_H;
+  atlas.width = GLYPHS.length * CELL;
+  atlas.height = PALETTE.length * CELL;
   const actx = atlas.getContext('2d');
 
   function buildAtlas() {
@@ -41,17 +39,17 @@
     actx.textBaseline = 'middle';
     for (let r = 0; r < PALETTE.length; r++) {
       actx.fillStyle = PALETTE[r];
-      const cy = r * CELL_H + CELL_H * 0.52;
-      for (let c = 0; c < WORDS.length; c++) {
-        actx.fillText(WORDS[c], c * CELL_W + CELL_W * 0.5, cy);
+      const cy = r * CELL + CELL * 0.53;
+      for (let c = 0; c < GLYPHS.length; c++) {
+        actx.fillText(GLYPHS[c], c * CELL + CELL * 0.5, cy);
       }
     }
   }
   buildAtlas();
 
-  // Build soft luminous silhouette underlay canvas from PORTRAIT_SIL
+  // Smooth soft silhouette underlay from PORTRAIT_SIL
   const silCanvas = document.createElement('canvas');
-  const [SW, SH] = window.PORTRAIT_SIL_SIZE || [120, 175];
+  const [SW, SH] = window.PORTRAIT_SIL_SIZE || [160, 234];
   silCanvas.width = SW;
   silCanvas.height = SH;
   if (window.PORTRAIT_SIL) {
@@ -62,19 +60,17 @@
     sctx.putImageData(img, 0, 0);
   }
 
-  // Decode colored word tokens + assign Book (Education) and 3D Globe (Tutoring/Connect) targets
   const particles = [];
-  const BOOK_WORDS = [2, 3, 4, 5, 7, 13, 14, 17, 19, 21, 11];
-  const GLOBE_WORDS = [0, 6, 7, 8, 9, 13, 15, 16, 17, 18, 23, 24, 27];
+  const BOOK_GLYPHS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 17, 19];
+  const GLOBE_GLYPHS = [0, 4, 6, 14, 15, 16, 17, 18, 19, 20, 21, 26];
 
   function makeBookTarget(i) {
     const side = rand() < 0.5 ? -1 : 1;
     const u = rand(), v = rand(), leaf = rand(), tilt = 0.14;
     let x = side * (0.44 * u * (0.86 + 0.21 * v));
     let y = (v - 0.52) * 0.49 - 0.115 * sin(u * 2.6) - 0.018 * u;
-    let col = 40, sizeScale = 0.013, ang = side * (0.08 - 0.18 * u) + tilt;
+    let col = 40, sizeScale = 0.014, ang = side * (0.08 - 0.18 * u) + tilt;
     if (leaf < 0.22) {
-      // Golden gilt page edges & binding
       const t = rand();
       if (rand() < 0.55) {
         x = side * 0.44 * (0.86 + 0.21 * v);
@@ -84,33 +80,30 @@
         x = side * 0.44 * u * 1.07;
       }
       col = t > 0.65 ? 41 : 42;
-      sizeScale = 0.011;
+      sizeScale = 0.012;
     } else if (leaf < 0.80) {
-      // Structured lines of text across open pages
-      const line = Math.floor(v * 16) / 16;
+      const line = Math.floor(v * 18) / 18;
       y += (line - v) * 0.49;
-      if (line < 0.16) { col = 42; sizeScale = 0.015; } // coral chapter title
-      else if (u < 0.18 && side < 0) { col = 43; sizeScale = 0.012; } // teal margin note
-      else { col = (i % 5 === 0) ? 41 : 40; sizeScale = 0.0115; }
+      if (line < 0.15) { col = 42; sizeScale = 0.016; }
+      else if (u < 0.18 && side < 0) { col = 43; sizeScale = 0.013; }
+      else { col = (i % 5 === 0) ? 41 : 40; sizeScale = 0.0125; }
     } else if (leaf < 0.93) {
-      // Top & bottom page contours
       const edge = rand() < 0.5 ? 0 : 1;
       y += (edge - v) * 0.49;
       x = side * 0.44 * u * (0.86 + 0.21 * edge);
       col = 41;
-      sizeScale = 0.012;
+      sizeScale = 0.013;
     } else {
-      // Central spine
-      x *= 0.04;
+      x *= 0.035;
       y += 0.115 * sin(u * 2.6);
       col = 42;
-      sizeScale = 0.013;
+      sizeScale = 0.014;
     }
     const rx = x * cos(tilt) - y * sin(tilt);
     const ry = x * sin(tilt) + y * cos(tilt);
     return {
       x: rx, y: ry, c: col,
-      w: BOOK_WORDS[i % BOOK_WORDS.length],
+      w: BOOK_GLYPHS[i % BOOK_GLYPHS.length],
       s: sizeScale, a: ang
     };
   }
@@ -120,25 +113,23 @@
     const lon = rand() * TAU;
     const z = rand() * 2 - 1;
     const rad = Math.sqrt(Math.max(0, 1 - z * z));
-    if (ringPick < 0.34) {
-      // 3 tilted orbital rings around globe
+    if (ringPick < 0.35) {
       const c = i % 3;
       const r = 0.43 + c * 0.038;
       const tilt = -0.48 + c * 0.39;
       const col = c === 0 ? 41 : c === 1 ? 42 : 47;
       return {
         ring: true, r, lon, tilt,
-        c: col, w: GLOBE_WORDS[i % GLOBE_WORDS.length],
-        s: 0.0125, lat: 0, rad: 0
+        c: col, w: GLOBE_GLYPHS[i % GLOBE_GLYPHS.length],
+        s: 0.0135, z: 0, rad: 0
       };
     }
-    // Sphere surface with continent-like color bands
     const isLand = sin(lon * 2.3 + z * 3.1) + cos(lon * 3.7 - z * 2.4) > 0.35;
     const col = isLand ? (z > 0.2 ? 46 : 41) : (Math.abs(z) > 0.72 ? 40 : (i % 2 === 0 ? 44 : 45));
     return {
       ring: false, r: 0.315, lon, z, rad, tilt: 0,
-      c: col, w: GLOBE_WORDS[i % GLOBE_WORDS.length],
-      s: isLand ? 0.013 : 0.011
+      c: col, w: GLOBE_GLYPHS[i % GLOBE_GLYPHS.length],
+      s: isLand ? 0.014 : 0.012
     };
   }
 
@@ -162,6 +153,8 @@
       const sy = (v - 0.5) * 1.46;
       const distCenter = Math.hypot(u - 0.5, v - 0.32);
       const inFace = Math.hypot((u - 0.50) / 0.19, (v - 0.29) / 0.19) < 0.85;
+      const ba = rand() * TAU;
+      const br = 0.28 + rand() * 0.72;
 
       particles.push({
         x: sx, y: sy, w: wIdx, c: cIdx, s: sNorm, a: ang, al,
@@ -169,6 +162,9 @@
         delay: clamp(distCenter * 1.25),
         phase: rand() * TAU,
         spd: 0.7 + rand() * 0.9,
+        bx: cos(ba) * br,
+        by: sin(ba) * br,
+        bSpin: (rand() - 0.5) * 5.2,
         dx: (rand() - 0.5) * 0.55,
         dy: (rand() - 0.5) * 0.55,
         b: makeBookTarget(i),
@@ -177,27 +173,29 @@
     }
   }
 
-  // Subtle ambient colored words & stardust in sky (only 110 items for zero lag)
+  // Ambient colored symbols & stardust
   const sky = [];
   const SKY_COLORS = [40, 41, 42, 43, 44, 46];
-  for (let i = 0; i < 110; i++) {
+  for (let i = 0; i < 130; i++) {
     sky.push({
       x: rand(), y: rand(),
       r: rand(), s: rand(),
-      w: i % WORDS.length,
+      w: 14 + (i % Math.max(1, GLYPHS.length - 14)),
       c: SKY_COLORS[i % SKY_COLORS.length],
-      isWord: i % 3 === 0
+      isSym: i % 2 === 0
     });
   }
 
   const cursor = { x: -999, y: -999, amp: 0, target: 0 };
-  const shock = { x: 0, y: 0, val: 0 };
+  // Click-to-disrupt bloom sequence (2.15s total: 0..0.28 burst outward, 0.28..1.0 reform into structure)
+  const bloom = { active: false, t: 0, x: 0, y: 0 };
 
   function triggerBloom(cx, cy) {
     if (stopped) return;
-    shock.x = cx;
-    shock.y = cy;
-    shock.val = 1.0;
+    bloom.active = true;
+    bloom.t = 0;
+    bloom.x = cx;
+    bloom.y = cy;
   }
 
   function resize() {
@@ -282,14 +280,14 @@
     pen.shadowBlur = 0;
   }
 
-  function drawWord(wIdx, cIdx, x, y, pxSize, ang, alpha) {
-    if (alpha < 0.025 || pxSize < 1.5 || x < -90 || x > w + 90 || y < -50 || y > h + 50) return;
+  function drawGlyph(gIdx, cIdx, x, y, pxSize, ang, alpha) {
+    if (alpha < 0.025 || pxSize < 1.5 || x < -40 || x > w + 40 || y < -40 || y > h + 40) return;
     const scale = pxSize / 22;
-    const dw = CELL_W * scale, dh = CELL_H * scale;
+    const d = CELL * scale;
     const ca = cos(ang) * ratio, sa = sin(ang) * ratio;
     ctx.globalAlpha = clamp(alpha);
     ctx.setTransform(ca, sa, -sa, ca, x * ratio, y * ratio);
-    ctx.drawImage(atlas, wIdx * CELL_W, cIdx * CELL_H, CELL_W, CELL_H, -dw * 0.5, -dh * 0.5, dw, dh);
+    ctx.drawImage(atlas, gIdx * CELL, cIdx * CELL, CELL, CELL, -d * 0.5, -d * 0.5, d, d);
   }
 
   function render() {
@@ -304,7 +302,19 @@
     const home = part === 0 ? 1 - p : part === 2 ? p : 0;
     const drift = stopped ? 0 : sin(time * 0.7) * 2.5;
 
-    // 1. Subtle ambient background words & sparks
+    // Global bloom disruption curve: 0 -> 1 burst (0..0.28), then 1 -> 0 smooth reform (0.28..1.0)
+    let bloomEnv = 0;
+    if (bloom.active) {
+      if (bloom.t < 0.28) {
+        const u = bloom.t / 0.28;
+        bloomEnv = 1 - Math.pow(1 - u, 3);
+      } else {
+        const u = (bloom.t - 0.28) / 0.72;
+        bloomEnv = 1 - smooth(u);
+      }
+    }
+
+    // 1. Ambient background symbols & stardust
     const band = m ? h * 0.58 : h;
     for (let i = 0; i < sky.length; i++) {
       const s = sky[i];
@@ -313,10 +323,10 @@
       const vis = m
         ? 0.6 * smooth((h * (0.52 - 0.1 * Math.max(0, 1 - Math.abs(chapter - 1))) - yy) / 70)
         : smooth((s.x - 0.32) / 0.36);
-      const alpha = (0.04 + s.r * s.r * 0.38) * vis * (0.55 + 0.45 * sin(time * 0.8 + s.s * 40));
+      const alpha = (0.04 + s.r * s.r * 0.42) * vis * (0.55 + 0.45 * sin(time * 0.8 + s.s * 40));
       if (alpha < 0.025) continue;
-      if (s.isWord) {
-        drawWord(s.w, s.c, xx, yy, 6 + s.r * 5, sin(time * 0.3 + s.r * 10) * 0.15, alpha * 0.85);
+      if (s.isSym) {
+        drawGlyph(s.w, s.c, xx, yy, 7 + s.r * 6, sin(time * 0.3 + s.r * 10) * 0.3, alpha * 0.9);
       } else {
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
         ctx.globalAlpha = clamp(alpha);
@@ -327,46 +337,38 @@
       }
     }
 
-    // 2. Soft luminous word-color silhouette aura (keeps face crystal clear, fades during morph/scatter)
-    const silAlpha = home * (1 - storm * 0.85) * (1 - shock.val * 0.75) * smooth((intro - 0.2) / 0.8) * 0.54;
+    // 2. Smooth luminous silhouette aura (dissolves cleanly when clicked to bloom/disrupt, reforms smoothly)
+    const silAlpha = home * (1 - storm * 0.85) * (1 - clamp(bloomEnv * 1.35)) * smooth((intro - 0.2) / 0.8) * 0.52;
     if (silAlpha > 0.015) {
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.globalAlpha = silAlpha;
-      const silW = size;
-      const silH = size * 1.46;
+      const silW = size, silH = size * 1.46;
       ctx.drawImage(silCanvas, midX - silW * 0.5, midY + drift - silH * 0.5, silW, silH);
     }
 
-    // 3. Draw & animate all colored word tokens!
-    const rad = m ? 68 : 118;
+    // 3. Draw & animate all colored letters and symbols
+    const rad = m ? 66 : 115;
     const rad2 = rad * rad;
     const globeActive = chapter > 1.15;
     const globeSpin = time * 0.28;
-    const shockRad = (1 - shock.val) * (m ? 260 : 440);
-    const hasShock = shock.val > 0.008;
-    let bestWord = null, bestDist2 = m ? 1600 : 2800;
 
     for (let i = 0; i < particles.length; i++) {
       const a = particles[i];
-
-      // Entrance draw-in progression
       const enter = intro >= 1 ? 1 : smooth((intro * 1.55 - a.delay) / 0.45);
       if (enter <= 0.01) continue;
 
       let x = a.x, y = a.y;
-      let col = a.c, wIdx = a.w;
+      let col = a.c, gIdx = a.w;
       let ang = a.a;
       let pxSize = a.s * size;
       let opacity = a.al * enter;
 
-      // Living organic animation on portrait (eyes/smile stay steady for razor clarity)
       if (!stopped && home > 0.05) {
-        const sway = a.face ? 0.0018 : 0.0065;
+        const sway = a.face ? 0.0022 : 0.0075;
         x += sin(time * a.spd + a.phase) * sway * home;
         y += cos(time * a.spd * 0.85 + a.phase) * sway * home;
       }
 
-      // Compute Book & Globe positions when scrolling to next pages
       if (home < 1) {
         let tx = a.b.x, ty = a.b.y, tc = a.b.c, tw = a.b.w, ta = a.b.a, ts = a.b.s * size, tal = 0.92;
         if (globeActive) {
@@ -403,7 +405,7 @@
         x = mix(tx, x, home) + storm * a.dx;
         y = mix(ty, y, home) + storm * a.dy;
         if (home < 0.5) {
-          col = tc; wIdx = tw; ang = ta;
+          col = tc; gIdx = tw; ang = ta;
         } else {
           ang = mix(ta, ang, home);
         }
@@ -411,97 +413,67 @@
         opacity = mix(tal, opacity, home) * (1 - 0.38 * storm);
       }
 
-      // Entrance spiral offset
       if (enter < 1) {
         const inv = 1 - enter;
         x += (a.dx * 0.65) * inv;
         y += (a.dy * 0.65 - 0.08) * inv;
-        ang += inv * 1.2;
+        ang += inv * 1.4;
       }
 
       let xx = midX + size * x;
       let yy = midY + size * y + drift;
 
-      // Diagonal living shimmer ribbon
+      // Subtle living shimmer wave across symbols
       if (!stopped) {
         const wave = sin(time * 1.7 - x * 3.8 - y * 2.6);
         if (wave > 0.65) {
           const boost = (wave - 0.65) / 0.35;
-          pxSize *= 1 + boost * 0.09;
-          opacity = Math.min(1, opacity + boost * 0.14);
+          pxSize *= 1 + boost * 0.12;
+          opacity = Math.min(1, opacity + boost * 0.16);
         }
       }
 
-      // Click / Bloom shockwave physics
-      if (hasShock) {
-        const sx = xx - shock.x, sy = yy - shock.y;
-        const dist = Math.hypot(sx, sy);
-        const bandDist = Math.abs(dist - shockRad);
-        if (bandDist < 120) {
-          const force = (1 - bandDist / 120) * shock.val;
-          const push = force * (m ? 42 : 76) / (dist || 1);
-          xx += sx * push;
-          yy += sy * push;
-          pxSize *= 1 + force * 0.38;
-          ang += force * (a.phase > Math.PI ? 0.6 : -0.6);
-          opacity = Math.min(1, opacity + force * 0.3);
-        }
+      // Click Disrupt & Bloom -> Reform Structure physics
+      if (bloomEnv > 0.004) {
+        const dx = xx - bloom.x, dy = yy - bloom.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const nearBoost = 1 + 0.7 * Math.exp(-dist / (size * 0.45));
+        const burst = bloomEnv * size * 0.42 * nearBoost;
+        // Radial bloom + organic curl swirl outward, then smoothly back into structure
+        xx += (dx / dist) * burst * 0.55 + a.bx * bloomEnv * size * 0.48;
+        yy += (dy / dist) * burst * 0.55 + a.by * bloomEnv * size * 0.48;
+        ang += a.bSpin * bloomEnv;
+        pxSize *= 1 + bloomEnv * 0.55;
+        opacity = Math.min(1, opacity * (1 + bloomEnv * 0.45));
       }
 
-      // Interactive pointer field (Ripple / Attract / Swirl)
+      // Smooth pointer hover ripple
       if (cursor.amp > 0.01) {
         const dx = xx - cursor.x, dy = yy - cursor.y;
         const d2 = dx * dx + dy * dy;
-        if (d2 < bestDist2) {
-          bestDist2 = d2;
-          bestWord = { xx, yy, wIdx, cIdx: col, pxSize, ang, opacity };
-        }
         if (d2 < rad2) {
           const d = Math.sqrt(d2);
           const falloff = Math.pow(1 - d / rad, 2) * cursor.amp;
-          if (mode === 'ripple') {
-            const push = falloff * rad * 0.42 / (d || 1);
-            xx += dx * push;
-            yy += dy * push;
-            pxSize *= 1 + falloff * 0.42;
-            ang += falloff * 0.32 * (dx > 0 ? 1 : -1);
-          } else if (mode === 'attract') {
-            const pull = falloff * 0.36;
-            xx -= dx * pull;
-            yy -= dy * pull;
-            pxSize *= 1 + falloff * 0.38;
-          } else {
-            // swirl
-            const spin = falloff * 0.68;
-            const cs = cos(spin), sn = sin(spin);
-            xx = cursor.x + dx * cs - dy * sn;
-            yy = cursor.y + dx * sn + dy * cs;
-            ang += spin * 0.65;
-            pxSize *= 1 + falloff * 0.35;
-          }
+          const push = falloff * rad * 0.45 / (d || 1);
+          xx += dx * push;
+          yy += dy * push;
+          pxSize *= 1 + falloff * 0.45;
+          ang += falloff * 0.45 * (dx > 0 ? 1 : -1);
           opacity = Math.min(1, opacity + falloff * 0.35);
         }
       }
 
-      // Soft viewport edge fade
+      // Soft viewport edge fade (relaxed slightly during bloom so symbols can bloom freely)
+      const edgeScale = 1 - bloomEnv * 0.7;
       if (m) {
-        opacity *= smooth((yy - 44) / 36) * smooth((h * (0.54 - 0.08 * Math.max(0, 1 - Math.abs(chapter - 1))) - yy) / 45);
+        const fade = smooth((yy - 44) / 36) * smooth((h * (0.54 - 0.08 * Math.max(0, 1 - Math.abs(chapter - 1))) - yy) / 45);
+        opacity *= mix(1, fade, edgeScale);
       } else {
-        opacity *= smooth((yy - 24) / 60) * smooth((h - yy) / 75) * smooth((xx / w - 0.40) / 0.09);
+        const fade = smooth((yy - 24) / 60) * smooth((h - yy) / 75) * smooth((xx / w - 0.40) / 0.09);
+        opacity *= mix(1, fade, edgeScale);
       }
 
-      drawWord(wIdx, col, xx, yy, pxSize, ang, opacity);
-    }
-
-    // Highlight nearest hovered colored word with a subtle warm bloom
-    if (bestWord && cursor.amp > 0.15) {
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      ctx.globalAlpha = cursor.amp * 0.28;
-      ctx.fillStyle = PALETTE[bestWord.cIdx];
-      ctx.beginPath();
-      ctx.arc(bestWord.xx, bestWord.yy, Math.max(14, bestWord.pxSize * 1.4), 0, TAU);
-      ctx.fill();
-      drawWord(bestWord.wIdx, 40, bestWord.xx, bestWord.yy, Math.max(13, bestWord.pxSize * 1.35), bestWord.ang * 0.3, 0.98);
+      drawGlyph(gIdx, col, xx, yy, pxSize, ang, opacity);
     }
 
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -516,8 +488,10 @@
       if (!stopped) {
         clock += elapsed;
         if (intro < 1) intro = Math.min(1, intro + elapsed / 1350);
-        shock.val *= Math.pow(0.92, elapsed / 16.6);
-        if (shock.val < 0.005) shock.val = 0;
+        if (bloom.active) {
+          bloom.t += elapsed / 2150;
+          if (bloom.t >= 1) { bloom.active = false; bloom.t = 0; }
+        }
         cursor.amp += (cursor.target - cursor.amp) * Math.min(1, 0.22 * (elapsed / 16.6));
       }
       if (dirty || !stopped) {
@@ -536,25 +510,14 @@
     document.body.classList.toggle('rest', stopped);
     if (stopped) {
       cursor.amp = cursor.target = 0;
-      shock.val = 0;
+      bloom.active = false;
+      bloom.t = 0;
       intro = 1;
     }
     dirty = true;
   }
 
   pauseBtn.onclick = () => { stopped = !stopped; updateState(); };
-  bloomBtn.onclick = () => {
-    if (stopped) { stopped = false; updateState(); }
-    triggerBloom(midX, midY);
-  };
-  modeBtns.forEach(btn => {
-    btn.onclick = () => {
-      mode = btn.dataset.mode;
-      modeBtns.forEach(b => b.setAttribute('aria-checked', String(b === btn)));
-      dirty = true;
-    };
-  });
-
   reduce.onchange = e => { stopped = e.matches; updateState(); };
 
   addEventListener('pointermove', e => {
