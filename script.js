@@ -243,13 +243,13 @@
     const ed = Math.max(0, 1 - Math.abs(chapter - 1));
     const first = Math.abs(chapter - 1.5) > 0.5 ? Math.abs(chapter - 1.5) - 0.5 : 0;
     if (isMobile) {
-      size = mix(Math.min(w * 0.72, h * 0.34), Math.min(w * 0.80, h * 0.32), ed);
+      size = mix(Math.min(w * 0.90, h * 0.395), Math.min(w * 0.86, h * 0.34), ed);
       midX = w * 0.5;
-      midY = h * (0.295 - 0.055 * ed) + 8;
+      midY = h * (0.305 - 0.06 * ed) + 6;
     } else {
-      size = mix(Math.min(w * 0.41, h * 0.61), Math.min(w * 0.47, h * 0.64), first);
-      midX = w * (0.742 + 0.004 * first);
-      midY = h * (0.51 + 0.05 * first);
+      size = mix(Math.min(w * 0.45, h * 0.64), Math.min(w * 0.54, h * 0.76), first);
+      midX = w * (0.735 + 0.005 * first);
+      midY = h * (0.51 + 0.045 * first);
     }
   }
 
@@ -466,10 +466,10 @@
       // Soft viewport edge fade (relaxed slightly during bloom so symbols can bloom freely)
       const edgeScale = 1 - bloomEnv * 0.7;
       if (m) {
-        const fade = smooth((yy - 44) / 36) * smooth((h * (0.54 - 0.08 * Math.max(0, 1 - Math.abs(chapter - 1))) - yy) / 45);
+        const fade = smooth((yy - 46) / 34) * smooth((h * (0.545 - 0.085 * Math.max(0, 1 - Math.abs(chapter - 1))) - yy) / 48);
         opacity *= mix(1, fade, edgeScale);
       } else {
-        const fade = smooth((yy - 24) / 60) * smooth((h - yy) / 75) * smooth((xx / w - 0.40) / 0.09);
+        const fade = smooth((yy - 20) / 56) * smooth((h - yy) / 68) * smooth((xx / w - 0.41) / 0.09);
         opacity *= mix(1, fade, edgeScale);
       }
 
